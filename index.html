@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fair Name Picker — Random Student Picker for Teachers</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:#f5f1e8;color:#1e2433;min-height:100vh}
+header{background:linear-gradient(120deg,#4f46e5,#7c3aed 55%,#0d9488);color:#fff;padding:22px 20px;text-align:center}
+header h1{font-size:30px;letter-spacing:.5px}
+header p{opacity:.92;margin-top:6px;font-size:15px}
+main{max-width:900px;margin:0 auto;padding:20px}
+.card{background:#fff;border-radius:16px;padding:20px;margin-bottom:16px;box-shadow:0 2px 10px rgba(30,36,51,.08)}
+.stage{text-align:center;padding:34px 16px}
+#picked{font-size:64px;font-weight:800;min-height:84px;display:flex;align-items:center;justify-content:center;word-break:break-word}
+#picked.pop{animation:pop .35s ease}
+@keyframes pop{0%{transform:scale(.7)}60%{transform:scale(1.12)}100%{transform:scale(1)}}
+.meta{color:#6b6458;margin-top:8px;font-size:15px}
+button{font:inherit;border:0;border-radius:12px;padding:13px 22px;cursor:pointer;font-weight:700}
+.primary{background:#4f46e5;color:#fff;font-size:20px;padding:16px 42px}
+.primary:disabled{background:#b9b4c8;cursor:not-allowed}
+.ghost{background:#eee9dc;color:#1e2433}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.row>*{margin:4px 0}
+label{font-weight:700;font-size:14px}
+textarea,input,select{font:inherit;border:1.5px solid #d8d2c2;border-radius:10px;padding:10px;width:100%}
+textarea{min-height:120px;resize:vertical}
+.hint{color:#6b6458;font-size:13px;margin-top:6px;line-height:1.5}
+.names{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.chip{background:#f0ecdf;border-radius:999px;padding:7px 13px;cursor:pointer;font-size:15px;border:2px solid transparent}
+.chip.absent{opacity:.38;text-decoration:line-through}
+.chip.done{background:#d9f2e4;border-color:#0d9488}
+.legend{font-size:13px;color:#6b6458;margin-top:10px}
+h2{font-size:18px;margin-bottom:12px}
+footer{text-align:center;color:#6b6458;font-size:13px;padding:18px;line-height:1.6}
+</style>
+</head>
+<body>
+<header>
+<h1>Fair Name Picker</h1>
+<p>Random student picker &middot; No repeats until everyone has had a turn &middot; Works offline, no login</p>
+</header>
+<main>
+<section class="card stage">
+<div id="picked">Ready?</div>
+<div class="meta" id="meta">Paste your class list below, then press Pick.</div>
+<div style="margin-top:20px" class="row" >
+<button class="primary" id="pickBtn" style="margin:0 auto">Pick a name</button>
+</div>
+<div class="row" style="justify-content:center;margin-top:14px">
+<label>Pick&nbsp;<select id="count" style="width:auto"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select>&nbsp;at a time</label>
+<button class="ghost" id="resetBtn">New round</button>
+</div>
+</section>
+
+<section class="card">
+<h2>Your class</h2>
+<div class="row">
+<select id="classSelect" style="flex:1;min-width:160px"></select>
+<button class="ghost" id="addClassBtn">+ Add class</button>
+<button class="ghost" id="delClassBtn">Delete class</button>
+</div>
+<div class="names" id="names"></div>
+<div class="legend">Click a name to mark absent / present. Green = already picked this round. Absent students are skipped.</div>
+</section>
+
+<section class="card">
+<h2>Paste your roster</h2>
+<textarea id="roster" placeholder="One name per line — paste straight from Excel or Google Sheets. Numbering is removed automatically."></textarea>
+<div class="row" style="margin-top:10px">
+<button class="primary" id="importBtn" style="font-size:16px;padding:12px 26px">Save roster</button>
+<button class="ghost" id="sampleBtn">Try a sample class</button>
+</div>
+<div class="hint">Your list is saved only in this browser on this computer. Nothing is uploaded, ever. Works with no internet after the first open — just bookmark or save this file.</div>
+</section>
+</main>
+<footer>Fair Name Picker &middot; One file, no accounts, no ads, no tracking.<br>Tip: put it on your projector and press the space bar to pick.</footer>
+<script>
+"use strict";
+var KEY="fair-name-picker-v1";
+var state={classes:[{name:"My Class",students:[],picked:[],absent:[]}],current:0};
+try{var saved=localStorage.getItem(KEY);if(saved){var p=JSON.parse(saved);if(p&&p.classes&&p.classes.length)state=p;}}catch(e){}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(state));}catch(e){}}
+function cls(){return state.classes[state.current];}
+function $(id){return document.getElementById(id);}
+function parseNames(text){
+  var out=[],seen={};
+  text.split(/[\n\r,;]+/).forEach(function(line){
+    var s=line.replace(/\t.*$/,"").trim();
+    s=s.replace(/^\d+\s*[.)、．-]?\s*/,"").trim();
+    if(!s||/^\d+$/.test(s))return;
+    if(seen[s])return;seen[s]=1;out.push(s);
+  });
+  return out;
+}
+function pool(){var c=cls();return c.students.filter(function(n){return c.picked.indexOf(n)<0&&c.absent.indexOf(n)<0;});}
+function render(){
+  var c=cls(),sel=$("classSelect");sel.innerHTML="";
+  state.classes.forEach(function(k,i){var o=document.createElement("option");o.value=i;o.textContent=k.name;sel.appendChild(o);});
+  sel.value=state.current;
+  var box=$("names");box.innerHTML="";
+  if(!c.students.length)box.innerHTML='<span class="hint">No students yet — paste your roster below.</span>';
+  c.students.forEach(function(n){
+    var d=document.createElement("span");d.className="chip"+(c.absent.indexOf(n)>=0?" absent":c.picked.indexOf(n)>=0?" done":"");
+    d.textContent=n;d.title="Click to mark absent / present";
+    d.onclick=function(){var i=c.absent.indexOf(n);if(i>=0)c.absent.splice(i,1);else c.absent.push(n);save();render();};
+    box.appendChild(d);
+  });
+  var left=pool().length;
+  $("meta").textContent=c.students.length?("Picked "+c.picked.length+" · "+left+" still in the hat"+(c.absent.length?" · "+c.absent.length+" absent":"")):"Paste your class list below, then press Pick.";
+  $("pickBtn").disabled=!left;
+  if(c.students.length&&!left)$("meta").textContent="Everyone has had a turn. Press New round to start again.";
+}
+function pick(){
+  var c=cls(),p=pool();if(!p.length)return;
+  var n=Math.min(parseInt($("count").value,10)||1,p.length),chosen=[];
+  var copy=p.slice();
+  for(var i=0;i<n;i++){var idx=Math.floor(Math.random()*copy.length);chosen.push(copy.splice(idx,1)[0]);}
+  var el=$("picked"),ticks=0;
+  var spin=setInterval(function(){el.textContent=p[Math.floor(Math.random()*p.length)];if(++ticks>10){clearInterval(spin);
+    el.textContent=chosen.join("  ·  ");el.classList.remove("pop");void el.offsetWidth;el.classList.add("pop");
+    chosen.forEach(function(x){c.picked.push(x);});save();render();
+  }},60);
+}
+$("pickBtn").onclick=pick;
+$("resetBtn").onclick=function(){cls().picked=[];$("picked").textContent="Ready?";save();render();};
+$("importBtn").onclick=function(){
+  var names=parseNames($("roster").value);
+  if(!names.length){alert("No names found. Paste one name per line.");return;}
+  var c=cls();c.students=names;c.picked=[];c.absent=c.absent.filter(function(n){return names.indexOf(n)>=0;});
+  save();render();$("picked").textContent=names.length+" students ready";
+};
+$("sampleBtn").onclick=function(){$("roster").value=["Ava","Ben","Chloe","Diego","Emma","Finn","Grace","Hugo","Ivy","Jack","Kira","Leo"].join("\n");$("importBtn").onclick();};
+$("classSelect").onchange=function(){state.current=parseInt(this.value,10)||0;$("picked").textContent="Ready?";save();render();};
+$("addClassBtn").onclick=function(){var name=prompt("Class name (e.g. Period 2):","Class "+(state.classes.length+1));if(!name)return;
+  state.classes.push({name:name,students:[],picked:[],absent:[]});state.current=state.classes.length-1;save();render();};
+$("delClassBtn").onclick=function(){if(state.classes.length<2){alert("Keep at least one class.");return;}
+  if(!confirm("Delete class \""+cls().name+"\"?"))return;
+  state.classes.splice(state.current,1);state.current=0;save();render();};
+document.addEventListener("keydown",function(e){
+  if(e.code==="Space"&&!/TEXTAREA|INPUT|SELECT/.test(document.activeElement.tagName)){e.preventDefault();pick();}
+});
+render();
+</script>
+</body>
+</html>
